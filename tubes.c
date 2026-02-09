@@ -46,7 +46,6 @@ typedef struct {
   unsigned int bulan;
   unsigned int tahun;
   unsigned int hasil_panen;
-  unsigned int penjualan;
 } Laporan;
 
 typedef struct {
@@ -59,7 +58,7 @@ typedef struct {
 } Keuangan;
 
 typedef struct {
-  char nama_pangan[STR_BUF];
+  Pangan pangan;
   unsigned int bulan;
   unsigned int tahun;
   unsigned int berat;
@@ -82,6 +81,7 @@ void menu_admin_pangan_cari();
 void menu_admin_pangan_input();
 
 void menu_admin_keuangan();
+void menu_admin_keuangan_all();
 void menu_admin_keuangan_cari();
 void menu_admin_keuangan_input();
 
@@ -498,8 +498,9 @@ void menu_admin_keuangan() {
     printf("| Selamat datang di menu keuangan    |\n");
     printf("| Silahkan pilih menu berikut!       |\n");
     printf("+------------------------------------+\n");
-    printf("| 1. Cari pemasukan                  |\n");
-    printf("| 2. Input pengeluaran               |\n");
+    printf("| 1. Lihat semua pemasukan           |\n");
+    printf("| 2. Cari pemasukan                  |\n");
+    printf("| 3. Input pengeluaran               |\n");
     printf("| 0. Kembali                         |\n");
     printf("+------------------------------------+\n");
     printf("Pilihan: ");
@@ -510,9 +511,12 @@ void menu_admin_keuangan() {
 
     switch (pilihan) {
     case 1:
-      menu_admin_keuangan_cari();
+      menu_admin_keuangan_all();
       break;
     case 2:
+      menu_admin_keuangan_cari();
+      break;
+    case 3:
       menu_admin_keuangan_input();
       break;
     case 0:
@@ -525,9 +529,12 @@ void menu_admin_keuangan() {
   }
 }
 
+void menu_admin_keuangan_all() { menu_admin_laporan_keuangan(); }
+
 void menu_admin_keuangan_cari() {
   FILE *fp_data = NULL;
   Keuangan keuangan_data = {0};
+
   int bulan = 0;
   int tahun = 0;
   bool exist = false;
@@ -577,8 +584,11 @@ void menu_admin_keuangan_cari() {
 
 void menu_admin_keuangan_input() {
   FILE *fp_new = NULL;
+  FILE *fp_pemasukan = NULL;
   Keuangan keuangan_data = {0};
   Keuangan keuangan_baru = {0};
+  Penjualan pemasukan = {0};
+
   bool exist = false;
 
   printf_clear();
@@ -602,17 +612,32 @@ void menu_admin_keuangan_input() {
     fp_new = fopen(DATA_KEUANGAN, "wb+");
   }
 
+  fp_pemasukan = fopen(DATA_PENJUALAN, "rb+");
+  if (!fp_pemasukan) {
+    fp_pemasukan = fopen(DATA_PENJUALAN, "wb+");
+  }
+
   while (fread(&keuangan_data, sizeof(Keuangan), 1, fp_new)) {
     if (keuangan_data.bulan == keuangan_baru.bulan &&
         keuangan_data.tahun == keuangan_baru.tahun) {
       exist = true;
-      keuangan_baru.pemasukan = keuangan_data.pemasukan;
+      keuangan_baru = keuangan_data;
       break;
     }
   }
 
-  if (exist)
-    printf("=> Total Pemasukan: %d\n", keuangan_data.pemasukan);
+  rewind(fp_pemasukan);
+  keuangan_baru.pemasukan = 0;
+
+  while (fread(&pemasukan, sizeof(Penjualan), 1, fp_pemasukan)) {
+    if (pemasukan.bulan == keuangan_baru.bulan &&
+        pemasukan.tahun == keuangan_baru.tahun) {
+      keuangan_baru.pemasukan += pemasukan.harga_jual;
+    }
+  }
+
+  if (keuangan_baru.pemasukan != 0)
+    printf("=> Total Pemasukan: %d\n", keuangan_baru.pemasukan);
   else {
     printf("=> Total Pemasukan: Belum ada\n");
     keuangan_baru.pemasukan = 0;
@@ -622,12 +647,14 @@ void menu_admin_keuangan_input() {
   if (!input_int_werror(&keuangan_baru.pengeluaran_tetap,
                         "Angka tidak valid!\n")) {
     fclose(fp_new);
+    fclose(fp_pemasukan);
     return;
   }
   printf("-> Pengeluaran tidak tetap: ");
   if (!input_int_werror(&keuangan_baru.pengeluaran_taktetap,
                         "Angka tidak valid!\n")) {
     fclose(fp_new);
+    fclose(fp_pemasukan);
     return;
   }
 
@@ -646,6 +673,7 @@ void menu_admin_keuangan_input() {
   printf("Data berhasil diupdate!\n");
 
   fclose(fp_new);
+  fclose(fp_pemasukan);
   input_enter();
 }
 
@@ -768,23 +796,18 @@ void menu_admin_laporan_panen() {
     char sort_indicator[10];
     strcpy(sort_indicator, is_ascending ? "(↑)" : "(↓)");
 
-    printf("Sortir saat ini: [%s] %s\n",
-           (last_pilihan == 1)   ? "Nama"
-           : (last_pilihan == 2) ? "Berat"
-                                 : "Penjualan",
+    printf("Sortir saat ini: [%s] %s\n", (last_pilihan == 1) ? "Nama" : "Berat",
            sort_indicator);
 
-    printf("No | %-10s | Bulan/Tahun | Hasil Panen (Ton) | Penjualan\n",
-           "Nama");
+    printf("No | %-10s | Bulan/Tahun | Hasil Panen (Ton)\n", "Nama");
 
     for (int i = 0; i < idx; i++) {
-      printf("%02d | %-10s |    %02d/%-4d  | %-17d | %-d\n", i + 1,
+      printf("%02d | %-10s |    %02d/%-4d  | %-17d\n", i + 1,
              laporan_arr[i].pangan.nama, laporan_arr[i].bulan,
-             laporan_arr[i].tahun, laporan_arr[i].hasil_panen,
-             laporan_arr[i].penjualan);
+             laporan_arr[i].tahun, laporan_arr[i].hasil_panen);
     }
 
-    printf("\n[1]: Nama | [2]: Hasil Panen | [3]: Penjualan | [0]: Kembali\n");
+    printf("\n[1]: Nama | [2]: Hasil Panen | [0]: Kembali\n");
     printf("Pilihan : ");
 
     if (!input_int_werror(&pilihan, "Input tidak valid!\n")) {
@@ -809,9 +832,6 @@ void menu_admin_laporan_panen() {
       break;
     case 2:
       sortir_panen("berat", laporan_arr, idx, is_ascending);
-      break;
-    case 3:
-      sortir_panen("penjualan", laporan_arr, idx, is_ascending);
       break;
     default:
       printf("Input tidak valid!\n");
@@ -946,7 +966,7 @@ void menu_admin_laporan_penjualan_all() {
 
     for (int i = 0; i < idx; i++) {
       printf("%02d | %-10s |    %02d/%-4d  | %-11d | %-10d | %-s\n", i + 1,
-             penjualan_arr[i].nama_pangan, penjualan_arr[i].bulan,
+             penjualan_arr[i].pangan.nama, penjualan_arr[i].bulan,
              penjualan_arr[i].tahun, penjualan_arr[i].berat,
              penjualan_arr[i].harga_jual, penjualan_arr[i].nama_pembeli);
     }
@@ -1009,9 +1029,9 @@ void menu_admin_laporan_penjualan_pangan() {
   printf("\nNama | Bulan/Tahun | Berat |  Harga   | Pembeli\n");
 
   while (fread(&penjualan, sizeof(Penjualan), 1, fp_data)) {
-    if (strcmp(penjualan.nama_pangan, nama) == 0) {
+    if (strcmp(penjualan.pangan.nama, nama) == 0) {
       found = true;
-      printf("%s |    %02d/%-4d  | %-5d | %-5d | %s\n", penjualan.nama_pangan,
+      printf("%s |    %02d/%-4d  | %-5d | %-5d | %s\n", penjualan.pangan.nama,
              penjualan.bulan, penjualan.tahun, penjualan.berat,
              penjualan.harga_jual, penjualan.nama_pembeli);
     }
@@ -1187,7 +1207,7 @@ void menu_admin_akun_password() {
       exist = true;
       akun_baru.role = akun_data.role;
 
-      fseek(fp_new, sizeof(Akun), SEEK_CUR);
+      fseek(fp_new, -sizeof(Akun), SEEK_CUR);
       fwrite(&akun_baru, sizeof(Akun), 1, fp_new);
       break;
     }
@@ -1331,7 +1351,7 @@ void menu_mandor_penjualan() {
   printf_clear();
   printf("+---- === Input Hasil Panen === -----+\n");
   printf("-> Nama pangan: ");
-  input_string(penjualan.nama_pangan);
+  input_string(penjualan.pangan.nama);
   printf("-> Bulan (1-12): ");
   if (!input_int_werror(&penjualan.bulan, "Angka tidak valid!\n")) {
     fclose(fp_new);
@@ -1415,16 +1435,11 @@ void sortir_panen(const char *filter, Laporan arr[], const int n,
           should_swap = (cmp > 0); // A to Z
         else
           should_swap = (cmp < 0); // Z to A
-      } else if (strcmp("berat", filter) == 0) {
+      } else {
         if (ascending)
           should_swap = (arr[j].hasil_panen > arr[j + 1].hasil_panen);
         else
           should_swap = (arr[j].hasil_panen < arr[j + 1].hasil_panen);
-      } else {
-        if (ascending)
-          should_swap = (arr[j].penjualan > arr[j + 1].penjualan);
-        else
-          should_swap = (arr[j].penjualan < arr[j + 1].penjualan);
       }
 
       if (should_swap) {
@@ -1443,7 +1458,7 @@ void sortir_penjualan(const char *filter, Penjualan arr[], const int n,
       bool should_swap = false;
 
       if (strcmp("nama", filter) == 0) {
-        int cmp = strcmp(arr[j].nama_pangan, arr[j + 1].nama_pangan);
+        int cmp = strcmp(arr[j].pangan.nama, arr[j + 1].pangan.nama);
         if (ascending)
           should_swap = (cmp > 0); // A to Z
         else
